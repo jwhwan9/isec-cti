@@ -1,0 +1,1209 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CTI Threat Intel RSS Aggregator | 資安威脅情資看板</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Google Fonts (Inter + JetBrains Mono + Noto Sans TC) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans TC"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            obsidian: '#0b0f19',
+            surface: '#111827',
+            surfaceHover: '#161f33',
+            borderDark: '#1f2937',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* 自訂捲軸樣式，符合 SOC 暗黑介面質感 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0b0f19;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1f2937;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #374151;
+    }
+    /* 隱藏水平捲動條但保留滑動功能 */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="bg-obsidian text-slate-200 font-sans antialiased min-h-screen flex flex-col selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- =====================================================================
+       TOP NAVIGATION / HEADER
+  ====================================================================== -->
+  <header class="sticky top-0 z-30 bg-obsidian/90 backdrop-blur-md border-b border-borderDark">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <!-- 品牌與系統狀態 -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-lg bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shrink-0 shadow-[0_0_15px_rgba(6,182,212,0.15)]">
+          <!-- Shield Radar SVG Icon -->
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+          </svg>
+        </div>
+        <div class="truncate">
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white truncate">frank's CTI Threat Intel Feed</h1>
+            <span class="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-mono font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              LIVE MONITOR
+            </span>
+          </div>
+          <p class="text-xs text-slate-400 truncate">資安威脅情資多源即時聚合看板</p>
+        </div>
+      </div>
+
+      <!-- 右側操作按鈕區 -->
+      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+        <!-- 最後更新時間 -->
+        <div id="lastUpdatedBadge" class="hidden md:flex items-center gap-1.5 text-xs font-mono text-slate-400 bg-surface px-2.5 py-1.5 rounded-lg border border-borderDark">
+          <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span id="lastUpdatedText">尚未更新</span>
+        </div>
+
+        <!-- 重新整理按鈕 -->
+        <button id="refreshBtn" onclick="refreshAllFeeds()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-surface hover:bg-surfaceHover text-slate-200 border border-borderDark hover:border-slate-600 transition-all active:scale-95" title="重新抓取所有 RSS 來源">
+          <svg id="refreshIcon" class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span class="hidden sm:inline">重新整理</span>
+        </button>
+
+        <!-- 管理訂閱源按鈕 -->
+        <button onclick="openFeedModal()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-cyan-600 hover:bg-cyan-500 text-white shadow-sm shadow-cyan-900/40 transition-all active:scale-95">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+          </svg>
+          <span>管理訂閱源</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =====================================================================
+       MAIN CONTENT AREA
+  ====================================================================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+
+    <!-- 來源狀態列 (當有來源發生錯誤時顯示提示與重試按鈕) -->
+    <div id="feedStatusBanner" class="hidden flex-wrap items-center gap-2 p-3 rounded-xl bg-surface border border-borderDark text-xs">
+      <!-- 動態填入各來源狀態膠囊 -->
+    </div>
+
+    <!-- 控制列：來源快速切換分頁 + 每源顯示則數 + 關鍵字搜尋 -->
+    <section class="bg-surface border border-borderDark rounded-xl p-3.5 sm:p-4 space-y-3.5 shadow-lg shadow-black/20">
+      
+      <!-- 第一排：來源快速切換 Tabs -->
+      <div class="flex items-center justify-between gap-3 border-b border-borderDark pb-3">
+        <div id="sourceTabsContainer" class="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5 w-full">
+          <!-- 動態生成來源切換按鈕 -->
+        </div>
+      </div>
+
+      <!-- 第二排：搜尋框 & 每個來源顯示則數控制 -->
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        <!-- 關鍵字即時過濾 -->
+        <div class="relative flex-1 max-w-md">
+          <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+          </div>
+          <input
+            type="text"
+            id="searchInput"
+            oninput="handleSearchInput(this.value)"
+            placeholder="搜尋標題、摘要、CVE 或技術關鍵字 (例: Next.js, IIS)..."
+            class="w-full pl-9 pr-8 py-2 bg-obsidian border border-borderDark focus:border-cyan-500/70 focus:ring-1 focus:ring-cyan-500/50 rounded-lg text-sm text-slate-200 placeholder-slate-500 outline-none transition-colors"
+          />
+          <button id="clearSearchBtn" onclick="clearSearch()" class="hidden absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-white">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- 每個來源顯示則數選擇器 -->
+        <div class="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
+          <span class="text-xs text-slate-400 whitespace-nowrap">每源顯示則數：</span>
+          <div id="limitSelector" class="inline-flex rounded-lg bg-obsidian p-1 border border-borderDark">
+            <button type="button" data-limit="5" onclick="setItemsPerFeed(5)" class="limit-btn px-2.5 py-1 rounded-md text-xs font-mono font-medium transition-colors">5 則</button>
+            <button type="button" data-limit="10" onclick="setItemsPerFeed(10)" class="limit-btn px-2.5 py-1 rounded-md text-xs font-mono font-medium transition-colors">10 則</button>
+            <button type="button" data-limit="20" onclick="setItemsPerFeed(20)" class="limit-btn px-2.5 py-1 rounded-md text-xs font-mono font-medium transition-colors">20 則</button>
+            <button type="button" data-limit="0" onclick="setItemsPerFeed(0)" class="limit-btn px-2.5 py-1 rounded-md text-xs font-mono font-medium transition-colors">全部</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 情資列表統計資訊列 -->
+    <div class="flex items-center justify-between text-xs text-slate-400 px-1">
+      <div id="resultSummaryText">正在載入威脅情資...</div>
+      <div class="hidden sm:block font-mono text-slate-500">排序：最新發布優先</div>
+    </div>
+
+    <!-- =====================================================================
+         ARTICLES FEED CONTAINER
+    ====================================================================== -->
+    <div id="articlesContainer" class="grid grid-cols-1 gap-3.5">
+      <!-- 初始骨架屏與情資卡片將渲染於此 -->
+    </div>
+
+  </main>
+
+  <!-- =====================================================================
+       FOOTER
+  ====================================================================== -->
+  <footer class="border-t border-borderDark bg-obsidian/80 py-4 mt-10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <div>CTI Threat Intelligence Reader &bull; 支援 RSS 2.0 &amp; Atom 格式自動解析</div>
+      <div class="font-mono">直接修改 HTML 內 <code class="text-cyan-400/80">FEED_CONFIG</code> 或透過 UI 管理清單</div>
+    </div>
+  </footer>
+
+  <!-- =====================================================================
+       MANAGE FEEDS MODAL (管理訂閱源視窗)
+  ====================================================================== -->
+  <div id="feedModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+    <div class="bg-surface border border-borderDark rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden animate-[fadeIn_0.15s_ease-out]">
+      
+      <!-- Modal Header -->
+      <div class="px-5 py-4 border-b border-borderDark flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-bold text-white flex items-center gap-2">
+            <svg class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 5c7.18 0 13 5.82 13 13M6 11a7 7 0 017 7m-6 0a1 1 0 11-2 0 1 1 0 012 0z" />
+            </svg>
+            管理 RSS 威脅情資訂閱源
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">新增或移除 RSS/Atom URL，設定會自動儲存在瀏覽器本機空間。</p>
+        </div>
+        <button onclick="closeFeedModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="p-5 overflow-y-auto space-y-5 flex-1">
+        
+        <!-- 新增訂閱源表單 -->
+        <form id="addFeedForm" onsubmit="handleAddFeed(event)" class="bg-obsidian/80 border border-borderDark rounded-xl p-4 space-y-3">
+          <div class="text-xs font-semibold uppercase tracking-wider text-cyan-400">新增訂閱來源</div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="sm:col-span-1">
+              <label class="block text-xs text-slate-400 mb-1">來源名稱 (顯示標籤)</label>
+              <input
+                type="text"
+                id="newFeedName"
+                required
+                placeholder="例: CISA Alerts"
+                class="w-full px-3 py-2 bg-surface border border-borderDark focus:border-cyan-500 rounded-lg text-sm text-white placeholder-slate-500 outline-none"
+              />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs text-slate-400 mb-1">RSS / Atom Feed URL</label>
+              <input
+                type="url"
+                id="newFeedUrl"
+                required
+                placeholder="https://example.com/feed.xml"
+                class="w-full px-3 py-2 bg-surface border border-borderDark focus:border-cyan-500 rounded-lg text-sm font-mono text-white placeholder-slate-500 outline-none"
+              />
+            </div>
+          </div>
+          <div class="flex justify-end">
+            <button type="submit" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-cyan-600 hover:bg-cyan-500 text-white transition-colors">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+              </svg>
+              加入清單
+            </button>
+          </div>
+        </form>
+
+        <!-- 目前已訂閱清單 -->
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">目前訂閱清單 (<span id="modalFeedCount">0</span>)</span>
+            <button type="button" onclick="copyConfigAsJson()" class="text-xs text-cyan-400 hover:text-cyan-300 font-mono flex items-center gap-1">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+              </svg>
+              複製為 FEED_CONFIG 陣列
+            </button>
+          </div>
+          <div id="modalFeedList" class="space-y-2">
+            <!-- 動態產生訂閱清單項目 -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="px-5 py-3.5 border-t border-borderDark bg-obsidian/60 flex items-center justify-between gap-3">
+        <button type="button" onclick="resetFeedsToDefault()" class="px-3 py-2 rounded-lg text-xs font-medium text-amber-400 hover:bg-amber-500/10 border border-amber-500/20 transition-colors">
+          恢復預設訂閱清單
+        </button>
+        <button type="button" onclick="closeFeedModal()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-700 hover:bg-slate-600 text-white transition-colors">
+          完成並關閉
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 通知提示框 (取代 alert) -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- =====================================================================
+       JAVASCRIPT LOGIC & EASILY MODIFIABLE FEED CONFIGURATION
+  ====================================================================== -->
+  <script>
+    /**
+     * =========================================================================
+     * [快速修改區] 預設 RSS 威脅情資訂閱清單 (FEED_CONFIG)
+     * 您可以直接在這裡新增、修改或刪除物件。
+     * 欄位說明：
+     *   - id: 唯一識別碼 (不可重複)
+     *   - name: 顯示於標籤與卡片上的來源名稱
+     *   - url: RSS 2.0 或 Atom 訂閱網址
+     *   - color: 標籤配色 ('cyan' | 'amber' | 'emerald' | 'purple' | 'rose' | 'blue')
+     * =========================================================================
+     */
+    const FEED_CONFIG = [
+      {
+        id: 'paloalto-identity',
+        name: 'Palo Alto',
+        url: 'https://www.paloaltonetworks.com/blog/identity-security/feed/',
+        color: 'cyan'
+      },
+      {
+        id: 'cloudflare-zerowire',
+        name: 'Cloudflare(Zero-Wire)',
+        url: 'https://radar.cloudflare.com/zh-cn/zero-wire/feed?tag=iis,next-js,node-js,asp-net,imperva,paloalto',
+        color: 'amber'
+      }
+	  ,
+      {
+        id: 'twcert-rss',
+        name: 'TWCERT/CC',
+        url: 'https://www.twcert.org.tw/tw/rss-104-1.xml',
+        color: 'emerald'
+      },
+      {
+        id: 'aliyun-rss',
+        name: 'aliyun先知安全',
+        url: 'https://xz.aliyun.com/feed',
+        color: 'purple'
+      }
+	  ,
+      {
+        id: 'twnisc-rss',
+        name: '資通安全研究院',
+        url: 'https://www.nics.nat.gov.tw/RSS2.xml',
+        color: 'rose'
+      }
+      // 範例：如需擴充其他來源，取消下方註解即可：
+      // ,{
+      //   id: 'thehackernews',
+      //   name: 'The Hacker News',
+      //   url: 'https://feeds.feedburner.com/TheHackersNews',
+      //   color: 'emerald'
+      // }
+    ];
+
+    // 預設每個來源顯示的則數 (可選 5, 10, 20, 或 0 代表全部)
+    const DEFAULT_ITEMS_PER_FEED = 10;
+    const STORAGE_KEY_FEEDS = 'cti_rss_feeds_v1';
+    const STORAGE_KEY_LIMIT = 'cti_rss_limit_v1';
+
+    // 標籤顏色樣式對照表
+    const BADGE_COLORS = {
+      cyan:    'bg-cyan-500/10 text-cyan-300 border-cyan-500/30',
+      amber:   'bg-amber-500/10 text-amber-300 border-amber-500/30',
+      emerald: 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30',
+      purple:  'bg-purple-500/10 text-purple-300 border-purple-500/30',
+      rose:    'bg-rose-500/10 text-rose-300 border-rose-500/30',
+      blue:    'bg-blue-500/10 text-blue-300 border-blue-500/30',
+    };
+    const COLOR_KEYS = Object.keys(BADGE_COLORS);
+
+    // 應用程式全域狀態
+    const state = {
+      feeds: [],                  // 目前啟用的訂閱源列表
+      feedData: {},               // { [feedId]: { status: 'loading'|'success'|'error', items: [], errorMsg: '' } }
+      selectedFeedId: 'ALL',      // 'ALL' 或特定 feed.id
+      itemsPerFeed: DEFAULT_ITEMS_PER_FEED,
+      searchQuery: '',
+      lastUpdated: null
+    };
+
+    // =========================================================================
+    // 初始化流程
+    // =========================================================================
+    document.addEventListener('DOMContentLoaded', () => {
+      loadSavedSettings();
+      updateLimitButtonsUI();
+      renderSourceTabs();
+      refreshAllFeeds();
+    });
+
+    function loadSavedSettings() {
+      try {
+        const savedFeeds = localStorage.getItem(STORAGE_KEY_FEEDS);
+        if (savedFeeds) {
+          const parsed = JSON.parse(savedFeeds);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            state.feeds = parsed;
+          } else {
+            state.feeds = structuredClone(FEED_CONFIG);
+          }
+        } else {
+          state.feeds = structuredClone(FEED_CONFIG);
+        }
+
+        const savedLimit = localStorage.getItem(STORAGE_KEY_LIMIT);
+        if (savedLimit !== null && !isNaN(Number(savedLimit))) {
+          state.itemsPerFeed = Number(savedLimit);
+        }
+      } catch (e) {
+        console.warn('讀取本機設定失敗，使用預設值:', e);
+        state.feeds = structuredClone(FEED_CONFIG);
+      }
+    }
+
+    function saveFeedsToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY_FEEDS, JSON.stringify(state.feeds));
+      } catch (e) {
+        console.error('儲存訂閱清單失敗:', e);
+      }
+    }
+
+    // =========================================================================
+    // CORS 安全抓取與 RSS / Atom 解析引擎
+    // =========================================================================
+    /**
+     * 透過多重公共 Proxy 備援抓取 RSS，避免瀏覽器 CORS 阻擋
+     */
+    async function fetchFeedWithFallback(feedUrl) {
+      const encodedUrl = encodeURIComponent(feedUrl);
+      const cacheBuster = `&_t=${Date.now()}`;
+
+      // 策略清單：依序嘗試不同的 CORS / RSS 轉換服務
+      const strategies = [
+        {
+          name: 'allorigins',
+          url: `https://api.allorigins.win/get?url=${encodedUrl}${cacheBuster}`,
+          type: 'allorigins-json'
+        },
+        {
+          name: 'rss2json',
+          url: `https://api.rss2json.com/v1/api.json?rss_url=${encodedUrl}`,
+          type: 'rss2json'
+        },
+        {
+          name: 'corsproxy',
+          url: `https://corsproxy.io/?${encodedUrl}`,
+          type: 'raw-xml'
+        }
+      ];
+
+      let lastError = null;
+
+      for (const strategy of strategies) {
+        try {
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 12000); // 12秒逾時保護
+
+          const response = await fetch(strategy.url, { signal: controller.signal });
+          clearTimeout(timeoutId);
+
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+
+          if (strategy.type === 'allorigins-json') {
+            const json = await response.json();
+            if (!json || !json.contents) throw new Error('Empty allorigins payload');
+            const items = parseXmlFeed(json.contents);
+            if (items.length > 0) return items;
+            throw new Error('Parsed 0 items from XML');
+          } 
+          else if (strategy.type === 'rss2json') {
+            const json = await response.json();
+            if (json.status !== 'ok' || !Array.isArray(json.items)) {
+              throw new Error(json.message || 'rss2json error');
+            }
+            return json.items.map(item => ({
+              title: decodeHtmlEntities(item.title || '無標題'),
+              link: item.link || '#',
+              summary: cleanSummaryText(item.description || item.content || ''),
+              pubDate: parseSafeDate(item.pubDate),
+              author: item.author || ''
+            }));
+          } 
+          else if (strategy.type === 'raw-xml') {
+            const xmlText = await response.text();
+            const items = parseXmlFeed(xmlText);
+            if (items.length > 0) return items;
+            throw new Error('Parsed 0 items from raw XML');
+          }
+        } catch (err) {
+          lastError = err;
+          console.warn(`[${strategy.name}] 抓取失敗 (${feedUrl}):`, err.message);
+        }
+      }
+
+      throw lastError || new Error('所有代理伺服器均無法取得此 RSS 來源');
+    }
+
+    /**
+     * 使用 DOMParser 解析標準 RSS 2.0 (<item>) 或 Atom (<entry>) XML
+     */
+    function parseXmlFeed(xmlString) {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(xmlString, 'text/xml');
+
+      const parserError = doc.querySelector('parsererror');
+      if (parserError) {
+        throw new Error('XML 格式解析錯誤');
+      }
+
+      // 判斷是 RSS 2.0 (<item>) 還是 Atom (<entry>)
+      const rssItems = Array.from(doc.querySelectorAll('item'));
+      const atomEntries = Array.from(doc.querySelectorAll('entry'));
+
+      if (rssItems.length > 0) {
+        return rssItems.map(item => {
+          const title = getTagText(item, 'title') || '無標題';
+          const link = getTagText(item, 'link') || getTagText(item, 'guid') || '#';
+          const rawDesc =
+            getTagText(item, 'description') ||
+            getTagText(item, 'content\\:encoded') ||
+            getTagText(item, 'encoded') ||
+            '';
+          const dateStr =
+            getTagText(item, 'pubDate') ||
+            getTagText(item, 'dc\\:date') ||
+            getTagText(item, 'date') ||
+            '';
+
+          return {
+            title: decodeHtmlEntities(title.trim()),
+            link: link.trim(),
+            summary: cleanSummaryText(rawDesc),
+            pubDate: parseSafeDate(dateStr),
+            author: getTagText(item, 'dc\\:creator') || getTagText(item, 'author') || ''
+          };
+        });
+      }
+
+      if (atomEntries.length > 0) {
+        return atomEntries.map(entry => {
+          const title = getTagText(entry, 'title') || '無標題';
+          // Atom 連結通常放在 <link rel="alternate" href="..." /> 或第一個 <link href="..." />
+          const altLink = entry.querySelector('link[rel="alternate"]') || entry.querySelector('link');
+          const link = altLink ? (altLink.getAttribute('href') || altLink.textContent) : '#';
+          const rawDesc =
+            getTagText(entry, 'summary') ||
+            getTagText(entry, 'content') ||
+            '';
+          const dateStr =
+            getTagText(entry, 'updated') ||
+            getTagText(entry, 'published') ||
+            '';
+
+          return {
+            title: decodeHtmlEntities(title.trim()),
+            link: link.trim(),
+            summary: cleanSummaryText(rawDesc),
+            pubDate: parseSafeDate(dateStr),
+            author: getTagText(entry, 'author name') || ''
+          };
+        });
+      }
+
+      return [];
+    }
+
+    function getTagText(parent, selector) {
+      const el = parent.querySelector(selector);
+      return el ? el.textContent : '';
+    }
+
+    /**
+     * 剝除 HTML 標籤並清理多餘空白，產出精簡摘要
+     */
+    function cleanSummaryText(htmlStr, maxLength = 210) {
+      if (!htmlStr) return '（此文章未提供摘要內容，請點擊標題閱讀原文）';
+      const tempDiv = document.createElement('div');
+      tempDiv.innerHTML = htmlStr;
+      // 移除 script 與 style 標籤
+      tempDiv.querySelectorAll('script, style').forEach(el => el.remove());
+      let text = tempDiv.textContent || tempDiv.innerText || '';
+      text = text.replace(/\s+/g, ' ').trim();
+      if (!text) return '（此文章未提供摘要內容，請點擊標題閱讀原文）';
+      if (text.length > maxLength) {
+        return text.slice(0, maxLength).trim() + '...';
+      }
+      return text;
+    }
+
+    function decodeHtmlEntities(str) {
+      const txt = document.createElement('textarea');
+      txt.innerHTML = str;
+      return txt.value;
+    }
+
+    function parseSafeDate(dateStr) {
+      if (!dateStr) return null;
+      const d = new Date(dateStr);
+      return isNaN(d.getTime()) ? null : d;
+    }
+
+    // =========================================================================
+    // 抓取控制流程
+    // =========================================================================
+    async function refreshAllFeeds() {
+      const refreshIcon = document.getElementById('refreshIcon');
+      refreshIcon.classList.add('animate-spin');
+
+      // 初始化所有來源為 loading 狀態
+      state.feeds.forEach(feed => {
+        state.feedData[feed.id] = {
+          status: 'loading',
+          items: state.feedData[feed.id]?.items || [],
+          errorMsg: ''
+        };
+      });
+
+      renderSourceTabs();
+      renderFeedStatusBanner();
+      renderArticles();
+
+      // 並行抓取所有 RSS 來源
+      await Promise.allSettled(
+        state.feeds.map(feed => fetchSingleFeed(feed, false))
+      );
+
+      state.lastUpdated = new Date();
+      updateLastUpdatedUI();
+      refreshIcon.classList.remove('animate-spin');
+    }
+
+    async function fetchSingleFeed(feed, shouldReRenderAll = true) {
+      state.feedData[feed.id] = {
+        status: 'loading',
+        items: state.feedData[feed.id]?.items || [],
+        errorMsg: ''
+      };
+      if (shouldReRenderAll) {
+        renderSourceTabs();
+        renderFeedStatusBanner();
+        renderArticles();
+      }
+
+      try {
+        const rawItems = await fetchFeedWithFallback(feed.url);
+        // 幫每篇文章標記來源資訊並依時間新到舊排序
+        const enrichedItems = rawItems
+          .map(item => ({
+            ...item,
+            feedId: feed.id,
+            feedName: feed.name,
+            feedColor: feed.color || 'cyan'
+          }))
+          .sort((a, b) => (b.pubDate?.getTime() || 0) - (a.pubDate?.getTime() || 0));
+
+        state.feedData[feed.id] = {
+          status: 'success',
+          items: enrichedItems,
+          errorMsg: ''
+        };
+      } catch (err) {
+        state.feedData[feed.id] = {
+          status: 'error',
+          items: [],
+          errorMsg: err.message || '連線失敗'
+        };
+      }
+
+      renderSourceTabs();
+      renderFeedStatusBanner();
+      renderArticles();
+    }
+
+    function retrySingleFeed(feedId) {
+      const feed = state.feeds.find(f => f.id === feedId);
+      if (feed) {
+        fetchSingleFeed(feed, true);
+      }
+    }
+
+    function updateLastUpdatedUI() {
+      if (!state.lastUpdated) return;
+      const el = document.getElementById('lastUpdatedText');
+      const timeStr = state.lastUpdated.toLocaleTimeString('zh-TW', {
+        hour12: false,
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      });
+      el.textContent = `更新於 ${timeStr}`;
+    }
+
+    // =========================================================================
+    // 畫面渲染邏輯 (Tabs, Status Banner, Articles)
+    // =========================================================================
+    function renderSourceTabs() {
+      const container = document.getElementById('sourceTabsContainer');
+      if (!container) return;
+
+      // 計算每個來源目前套用「每源則數上限」後的數量，以及總數量
+      let totalDisplayedCount = 0;
+      const feedCounts = {};
+
+      state.feeds.forEach(feed => {
+        const data = state.feedData[feed.id];
+        const items = data?.items || [];
+        const limitedCount = state.itemsPerFeed > 0 ? Math.min(items.length, state.itemsPerFeed) : items.length;
+        feedCounts[feed.id] = {
+          total: items.length,
+          limited: limitedCount,
+          status: data?.status || 'loading'
+        };
+        totalDisplayedCount += limitedCount;
+      });
+
+      // 若目前選中的 feed 已被刪除，自動切回 ALL
+      if (state.selectedFeedId !== 'ALL' && !state.feeds.some(f => f.id === state.selectedFeedId)) {
+        state.selectedFeedId = 'ALL';
+      }
+
+      const isAllActive = state.selectedFeedId === 'ALL';
+      let html = `
+        <button
+          onclick="selectSource('ALL')"
+          class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition-all border ${
+            isAllActive
+              ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40 shadow-sm'
+              : 'bg-obsidian/60 text-slate-400 border-borderDark hover:text-slate-200 hover:border-slate-700'
+          }"
+        >
+          <span>全部來源</span>
+          <span class="px-1.5 py-0.5 rounded-md text-[11px] font-mono ${
+            isAllActive ? 'bg-cyan-500/20 text-cyan-200' : 'bg-slate-800 text-slate-400'
+          }">${totalDisplayedCount}</span>
+        </button>
+      `;
+
+      state.feeds.forEach(feed => {
+        const isActive = state.selectedFeedId === feed.id;
+        const info = feedCounts[feed.id];
+        const dotColor = getDotColorClass(feed.color);
+
+        html += `
+          <button
+            onclick="selectSource('${feed.id}')"
+            class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition-all border ${
+              isActive
+                ? 'bg-slate-800 text-white border-slate-600 shadow-sm'
+                : 'bg-obsidian/60 text-slate-400 border-borderDark hover:text-slate-200 hover:border-slate-700'
+            }"
+          >
+            <span class="w-2 h-2 rounded-full ${dotColor} shrink-0"></span>
+            <span class="max-w-[200px] truncate">${escapeHtml(feed.name)}</span>
+            ${
+              info.status === 'loading'
+                ? `<span class="w-3.5 h-3.5 border-2 border-slate-500 border-t-cyan-400 rounded-full animate-spin"></span>`
+                : info.status === 'error'
+                ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-rose-500/20 text-rose-300">ERR</span>`
+                : `<span class="px-1.5 py-0.5 rounded-md text-[11px] font-mono ${
+                    isActive ? 'bg-slate-700 text-slate-200' : 'bg-slate-800/80 text-slate-400'
+                  }">${info.limited}</span>`
+            }
+          </button>
+        `;
+      });
+
+      container.innerHTML = html;
+    }
+
+    function renderFeedStatusBanner() {
+      const banner = document.getElementById('feedStatusBanner');
+      const errorFeeds = state.feeds.filter(f => state.feedData[f.id]?.status === 'error');
+
+      if (errorFeeds.length === 0) {
+        banner.classList.add('hidden');
+        banner.classList.remove('flex');
+        return;
+      }
+
+      banner.classList.remove('hidden');
+      banner.classList.add('flex');
+
+      banner.innerHTML = `
+        <span class="text-rose-400 font-medium flex items-center gap-1.5">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
+          部分來源載入異常：
+        </span>
+        ${errorFeeds.map(feed => `
+          <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-200">
+            <span>${escapeHtml(feed.name)}</span>
+            <button onclick="retrySingleFeed('${feed.id}')" class="px-1.5 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-100 font-mono text-[11px] transition-colors">
+              重試
+            </button>
+          </div>
+        `).join('')}
+      `;
+    }
+
+    function renderArticles() {
+      const container = document.getElementById('articlesContainer');
+      const summaryEl = document.getElementById('resultSummaryText');
+
+      if (state.feeds.length === 0) {
+        summaryEl.textContent = '尚未設定任何訂閱源';
+        container.innerHTML = `
+          <div class="bg-surface border border-borderDark rounded-xl p-10 text-center space-y-3">
+            <p class="text-slate-300 font-medium">目前訂閱清單為空</p>
+            <p class="text-xs text-slate-400">請點擊右上角「管理訂閱源」新增 RSS 網址，或恢復預設清單。</p>
+            <button onclick="openFeedModal()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-cyan-600 hover:bg-cyan-500 text-white">
+              立即新增訂閱源
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      // 決定要顯示哪些來源
+      const targetFeeds = state.selectedFeedId === 'ALL'
+        ? state.feeds
+        : state.feeds.filter(f => f.id === state.selectedFeedId);
+
+      // 檢查是否全部都還在 loading 且尚無任何快取資料
+      const isAllLoading = targetFeeds.every(f => state.feedData[f.id]?.status === 'loading' && (state.feedData[f.id]?.items?.length || 0) === 0);
+
+      if (isAllLoading) {
+        summaryEl.textContent = '正在從各資安來源同步最新情資...';
+        container.innerHTML = renderSkeletonCards(5);
+        return;
+      }
+
+      // 依據每個來源的「每源顯示則數上限 (itemsPerFeed)」擷取文章
+      let mergedArticles = [];
+      targetFeeds.forEach(feed => {
+        const items = state.feedData[feed.id]?.items || [];
+        const sliced = state.itemsPerFeed > 0 ? items.slice(0, state.itemsPerFeed) : items;
+        mergedArticles.push(...sliced);
+      });
+
+      // 若瀏覽「全部來源」，依發布時間新到舊重新排序
+      if (state.selectedFeedId === 'ALL') {
+        mergedArticles.sort((a, b) => (b.pubDate?.getTime() || 0) - (a.pubDate?.getTime() || 0));
+      }
+
+      // 套用關鍵字搜尋過濾
+      const q = state.searchQuery.trim().toLowerCase();
+      if (q) {
+        mergedArticles = mergedArticles.filter(art =>
+          art.title.toLowerCase().includes(q) ||
+          art.summary.toLowerCase().includes(q) ||
+          art.feedName.toLowerCase().includes(q)
+        );
+      }
+
+      // 更新統計摘要文字
+      const scopeLabel = state.selectedFeedId === 'ALL'
+        ? `全部 ${targetFeeds.length} 個來源`
+        : targetFeeds[0]?.name || '';
+      const limitLabel = state.itemsPerFeed > 0 ? `每源上限 ${state.itemsPerFeed} 則` : '顯示全部則數';
+      summaryEl.innerHTML = `顯示 <span class="text-white font-semibold font-mono">${mergedArticles.length}</span> 則威脅情資（${escapeHtml(scopeLabel)} &bull; ${limitLabel}）`;
+
+      if (mergedArticles.length === 0) {
+        container.innerHTML = `
+          <div class="bg-surface border border-borderDark rounded-xl p-10 text-center space-y-2">
+            <p class="text-slate-300 font-medium">找不到符合條件的情資文章</p>
+            <p class="text-xs text-slate-400">請嘗試清除搜尋關鍵字，或檢查來源連線狀態。</p>
+          </div>
+        `;
+        return;
+      }
+
+      // 渲染情資卡片
+      container.innerHTML = mergedArticles.map(article => {
+        const badgeClass = BADGE_COLORS[article.feedColor] || BADGE_COLORS.cyan;
+        const formattedDate = formatDateTime(article.pubDate);
+        const relativeTime = getRelativeTime(article.pubDate);
+
+        return `
+          <article class="group bg-surface hover:bg-surfaceHover border border-borderDark hover:border-slate-700 rounded-xl p-4 sm:p-5 transition-all duration-150 shadow-sm">
+            <div class="flex flex-col gap-2.5">
+              
+              <!-- 卡片頂部：來源標籤 + 發布時間 -->
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-xs font-medium border ${badgeClass}">
+                  ${escapeHtml(article.feedName)}
+                </span>
+
+                <div class="flex items-center gap-2 text-xs font-mono text-slate-400">
+                  ${relativeTime ? `<span class="text-cyan-400/90">${relativeTime}</span><span>&bull;</span>` : ''}
+                  <span>${formattedDate}</span>
+                </div>
+              </div>
+
+              <!-- 文章主題 (標題) -->
+              <h2 class="text-base sm:text-lg font-semibold text-slate-100 group-hover:text-cyan-300 transition-colors leading-snug">
+                <a href="${escapeHtml(article.link)}" target="_blank" rel="noopener noreferrer" class="focus:outline-none">
+                  ${highlightKeyword(article.title, q)}
+                </a>
+              </h2>
+
+              <!-- 文章摘要 -->
+              <p class="text-sm text-slate-400 leading-relaxed">
+                ${highlightKeyword(article.summary, q)}
+              </p>
+
+              <!-- 卡片底部：原文連結操作 -->
+              <div class="pt-1 flex items-center justify-between gap-4">
+                <span class="text-[11px] font-mono text-slate-500 truncate max-w-[65%]">
+                  ${escapeHtml(extractHostname(article.link))}
+                </span>
+                <a
+                  href="${escapeHtml(article.link)}"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="inline-flex items-center gap-1.5 text-xs font-medium text-cyan-400 hover:text-cyan-300 transition-colors shrink-0"
+                >
+                  <span>閱讀完整報告</span>
+                  <svg class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                  </svg>
+                </a>
+              </div>
+
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function renderSkeletonCards(count = 4) {
+      return Array.from({ length: count }).map(() => `
+        <div class="bg-surface border border-borderDark rounded-xl p-5 space-y-3 animate-pulse">
+          <div class="flex items-center justify-between">
+            <div class="h-5 w-44 bg-slate-800 rounded-md"></div>
+            <div class="h-4 w-28 bg-slate-800 rounded"></div>
+          </div>
+          <div class="h-6 w-3/4 bg-slate-800 rounded"></div>
+          <div class="space-y-2">
+            <div class="h-4 w-full bg-slate-800/70 rounded"></div>
+            <div class="h-4 w-5/6 bg-slate-800/70 rounded"></div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // 互動控制項 (切換來源、調整則數、搜尋)
+    // =========================================================================
+    function selectSource(feedId) {
+      state.selectedFeedId = feedId;
+      renderSourceTabs();
+      renderArticles();
+    }
+
+    function setItemsPerFeed(limit) {
+      state.itemsPerFeed = limit;
+      try {
+        localStorage.setItem(STORAGE_KEY_LIMIT, String(limit));
+      } catch (e) {}
+      updateLimitButtonsUI();
+      renderSourceTabs();
+      renderArticles();
+    }
+
+    function updateLimitButtonsUI() {
+      document.querySelectorAll('.limit-btn').forEach(btn => {
+        const btnLimit = Number(btn.getAttribute('data-limit'));
+        if (btnLimit === state.itemsPerFeed) {
+          btn.className = 'limit-btn px-2.5 py-1 rounded-md text-xs font-mono font-semibold bg-cyan-600 text-white shadow-sm transition-colors';
+        } else {
+          btn.className = 'limit-btn px-2.5 py-1 rounded-md text-xs font-mono font-medium text-slate-400 hover:text-slate-200 transition-colors';
+        }
+      });
+    }
+
+    function handleSearchInput(val) {
+      state.searchQuery = val;
+      const clearBtn = document.getElementById('clearSearchBtn');
+      if (val.trim().length > 0) {
+        clearBtn.classList.remove('hidden');
+      } else {
+        clearBtn.classList.add('hidden');
+      }
+      renderArticles();
+    }
+
+    function clearSearch() {
+      const input = document.getElementById('searchInput');
+      input.value = '';
+      handleSearchInput('');
+      input.focus();
+    }
+
+    // =========================================================================
+    // 管理訂閱源 Modal 功能
+    // =========================================================================
+    function openFeedModal() {
+      renderModalFeedList();
+      const modal = document.getElementById('feedModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeFeedModal() {
+      const modal = document.getElementById('feedModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function renderModalFeedList() {
+      const listEl = document.getElementById('modalFeedList');
+      const countEl = document.getElementById('modalFeedCount');
+      countEl.textContent = state.feeds.length;
+
+      if (state.feeds.length === 0) {
+        listEl.innerHTML = `<div class="text-xs text-slate-500 text-center py-4">目前沒有任何訂閱源</div>`;
+        return;
+      }
+
+      listEl.innerHTML = state.feeds.map((feed, idx) => {
+        const dotColor = getDotColorClass(feed.color);
+        return `
+          <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-obsidian border border-borderDark">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full ${dotColor} shrink-0"></span>
+                <span class="text-sm font-semibold text-slate-200 truncate">${escapeHtml(feed.name)}</span>
+              </div>
+              <div class="text-xs font-mono text-slate-500 truncate mt-0.5 pl-4">${escapeHtml(feed.url)}</div>
+            </div>
+            <button
+              type="button"
+              onclick="removeFeed(${idx})"
+              class="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors shrink-0"
+              title="刪除此訂閱源"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+              </svg>
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function handleAddFeed(event) {
+      event.preventDefault();
+      const nameInput = document.getElementById('newFeedName');
+      const urlInput = document.getElementById('newFeedUrl');
+
+      const name = nameInput.value.trim();
+      const url = urlInput.value.trim();
+
+      if (!name || !url) return;
+
+      // 檢查是否重複網址
+      if (state.feeds.some(f => f.url.toLowerCase() === url.toLowerCase())) {
+        showToast('此 RSS 網址已經存在於訂閱清單中', 'amber');
+        return;
+      }
+
+      const nextColor = COLOR_KEYS[state.feeds.length % COLOR_KEYS.length];
+      const newFeed = {
+        id: 'feed-' + Date.now(),
+        name,
+        url,
+        color: nextColor
+      };
+
+      state.feeds.push(newFeed);
+      saveFeedsToStorage();
+
+      nameInput.value = '';
+      urlInput.value = '';
+
+      renderModalFeedList();
+      renderSourceTabs();
+      showToast(`已新增來源：${name}`, 'emerald');
+
+      // 立即抓取新加入的來源
+      fetchSingleFeed(newFeed, true);
+    }
+
+    function removeFeed(index) {
+      const removed = state.feeds[index];
+      if (!removed) return;
+
+      state.feeds.splice(index, 1);
+      delete state.feedData[removed.id];
+      saveFeedsToStorage();
+
+      renderModalFeedList();
+      renderSourceTabs();
+      renderFeedStatusBanner();
+      renderArticles();
+      showToast(`已移除來源：${removed.name}`, 'slate');
+    }
+
+    function resetFeedsToDefault() {
+      state.feeds = structuredClone(FEED_CONFIG);
+      state.feedData = {};
+      state.selectedFeedId = 'ALL';
+      saveFeedsToStorage();
+
+      renderModalFeedList();
+      showToast('已恢復為程式碼內建的預設訂閱清單', 'cyan');
+      refreshAllFeeds();
+    }
+
+    /**
+     * 方便使用者將目前在 UI 調整好的清單複製為 JS 陣列貼回程式碼
+     */
+    function copyConfigAsJson() {
+      const formatted = `const FEED_CONFIG = ${JSON.stringify(state.feeds, null, 2)};`;
+      const textarea = document.createElement('textarea');
+      textarea.value = formatted;
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast('已複製 FEED_CONFIG 程式碼至剪貼簿！', 'emerald');
+      } catch (err) {
+        showToast('複製失敗，請手動複製', 'rose');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    // =========================================================================
+    // 工具函式 (日期格式化、關鍵字高亮、XSS 防護、Toast)
+    // =========================================================================
+    function formatDateTime(dateObj) {
+      if (!dateObj) return '未知時間';
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      const hh = String(dateObj.getHours()).padStart(2, '0');
+      const mm = String(dateObj.getMinutes()).padStart(2, '0');
+      return `${y}-${m}-${d} ${hh}:${mm}`;
+    }
+
+    function getRelativeTime(dateObj) {
+      if (!dateObj) return '';
+      const diffMs = Date.now() - dateObj.getTime();
+      if (diffMs < 0) return '剛剛';
+      const mins = Math.floor(diffMs / 60000);
+      if (mins < 60) return `${Math.max(1, mins)} 分鐘前`;
+      const hours = Math.floor(mins / 60);
+      if (hours < 24) return `${hours} 小時前`;
+      const days = Math.floor(hours / 24);
+      if (days < 30) return `${days} 天前`;
+      return '';
+    }
+
+    function extractHostname(url) {
+      try {
+        return new URL(url).hostname;
+      } catch {
+        return url;
+      }
+    }
+
+    function getDotColorClass(color) {
+      const map = {
+        cyan: 'bg-cyan-400',
+        amber: 'bg-amber-400',
+        emerald: 'bg-emerald-400',
+        purple: 'bg-purple-400',
+        rose: 'bg-rose-400',
+        blue: 'bg-blue-400'
+      };
+      return map[color] || 'bg-cyan-400';
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function highlightKeyword(text, query) {
+      const safeText = escapeHtml(text);
+      if (!query) return safeText;
+      const escapedQuery = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(`(${escapedQuery})`, 'gi');
+      return safeText.replace(regex, '<mark class="bg-cyan-500/30 text-cyan-200 px-0.5 rounded">$1</mark>');
+    }
+
+    function showToast(message, type = 'cyan') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const borderMap = {
+        cyan: 'border-cyan-500/40 text-cyan-200',
+        emerald: 'border-emerald-500/40 text-emerald-200',
+        amber: 'border-amber-500/40 text-amber-200',
+        rose: 'border-rose-500/40 text-rose-200',
+        slate: 'border-slate-600 text-slate-200'
+      };
+      toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl bg-surface border ${borderMap[type] || borderMap.cyan} text-xs font-medium shadow-xl transition-all duration-300`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 2800);
+    }
+  </script>
+</body>
+</html>
